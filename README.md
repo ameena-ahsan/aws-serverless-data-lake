@@ -1,6 +1,6 @@
 # Serverless Data Lake on AWS: CSV to Partitioned Parquet with Athena
 
-An automated, serverless data lake pipeline on AWS. A CSV file uploaded to S3 triggers a Lambda function and a Step Functions workflow that cleans the data and rebuilds an analytics-ready, partitioned **Parquet** table with Amazon Athena. Failures are reported by email through SNS.
+An automated, serverless data lake pipeline on AWS. A CSV file uploaded to S3 triggers a Lambda function and a Step Functions workflow that cleans the data and rebuilds an analytics-ready, partitioned **Parquet** table with Amazon Athena. Failures are routed to an SNS topic for email notification.
 
 **Result:** the same queries scan up to **97.9% less data** on the Parquet table than on the raw CSV, with identical results.
 
@@ -51,7 +51,7 @@ An automated, serverless data lake pipeline on AWS. A CSV file uploaded to S3 tr
 2. An S3 event notification (prefix `raw/`, suffix `.csv`) invokes the **Lambda** function `start-pipeline`.
 3. The Lambda function empties the `curated/` prefix (a CTAS target must be empty) and starts the **Step Functions** state machine `datalake-refresh`.
 4. The state machine runs two **Athena** queries in order: `DROP TABLE` for the old curated table, then `CREATE TABLE AS SELECT` (CTAS), which writes cleaned, partitioned Parquet to `curated/`.
-5. If any step fails, the state machine publishes a message to an **SNS** topic, which sends an email.
+5. If any step fails, the state machine publishes a message to an **SNS** topic, which is set up to send an email notification.
 6. Analysts query `curated_retail` with Athena and scan far less data.
 
 ![Architecture diagram](architecture.png)
@@ -67,7 +67,7 @@ An automated, serverless data lake pipeline on AWS. A CSV file uploaded to S3 tr
 | Catalog | AWS Glue Data Catalog (through Athena) | Table definitions |
 | Orchestration | AWS Step Functions | Runs the drop and create steps with error handling |
 | Compute | AWS Lambda (Python 3.12, boto3) | Reacts to uploads and starts the workflow |
-| Alerting | Amazon SNS | Email on pipeline failure |
+| Alerting | Amazon SNS | Failure notification topic |
 | Monitoring | Amazon CloudWatch Logs | Lambda logs and execution history |
 | Security | AWS IAM | Separate least-privilege roles |
 
@@ -132,17 +132,15 @@ The Lambda function ([`lambda/start_pipeline.py`](lambda/start_pipeline.py)) sta
 
 ![Lambda configuration](screenshots/10-lambda-function.png)
 
-![S3 event notification](screenshots/11-s3-event-notification.png)
-
-![Successful state machine execution](screenshots/12-state-machine-success.png)
+![Successful state machine execution](screenshots/11-state-machine-success.png)
 
 ### 7. Failure alerting and monitoring
 
-The `Catch` blocks route any error to an SNS topic that emails the owner. Lambda logs go to CloudWatch.
+The `Catch` blocks route any error to an SNS topic configured for email notification. Lambda logs go to CloudWatch.
 
-![Failed execution and alert email](screenshots/13-failure-alert.png)
+![SNS topic for failure notifications](screenshots/12-sns-topic.png)
 
-![CloudWatch logs](screenshots/14-cloudwatch-logs.png)
+![CloudWatch logs](screenshots/13-cloudwatch-logs.png)
 
 ---
 
