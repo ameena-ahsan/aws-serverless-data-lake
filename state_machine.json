@@ -1,0 +1,39 @@
+{
+  "Comment": "Refresh the curated Parquet table with Athena CTAS",
+  "StartAt": "DropCuratedTable",
+  "States": {
+    "DropCuratedTable": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "DROP TABLE IF EXISTS datalake_db.curated_retail",
+        "WorkGroup": "primary",
+        "ResultConfiguration": { "OutputLocation": "s3://YOUR-BUCKET-NAME/athena-results/" }
+      },
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "NotifyFailure" }],
+      "Next": "CreateCuratedParquet"
+    },
+    "CreateCuratedParquet": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "CREATE TABLE datalake_db.curated_retail WITH (format='PARQUET', parquet_compression='SNAPPY', external_location='s3://YOUR-BUCKET-NAME/curated/', partitioned_by=ARRAY['year','month']) AS SELECT invoiceno, stockcode, description, TRY_CAST(quantity AS integer) AS quantity, d AS invoicedate, TRY_CAST(unitprice AS double) AS unitprice, customerid, country, year(d) AS year, month(d) AS month FROM (SELECT *, TRY(date_parse(invoicedate,'%Y-%m-%d %H:%i:%s')) AS d FROM datalake_db.raw_retail) WHERE d IS NOT NULL",
+        "WorkGroup": "primary",
+        "ResultConfiguration": { "OutputLocation": "s3://YOUR-BUCKET-NAME/athena-results/" }
+      },
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "NotifyFailure" }],
+      "End": true
+    },
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "YOUR-SNS-TOPIC-ARN",
+        "Subject": "Data lake pipeline FAILED",
+        "Message": "The Athena CTAS pipeline failed. Check the Step Functions execution."
+      },
+      "Next": "FailState"
+    },
+    "FailState": { "Type": "Fail" }
+  }
+}

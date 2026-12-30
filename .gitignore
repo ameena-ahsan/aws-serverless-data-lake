@@ -1,0 +1,8 @@
+# Never commit the dataset or credentials
+*.csv
+*.zip
+*.parquet
+.env
+*.pem
+.aws/
+.DS_Store
